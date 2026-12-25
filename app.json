@@ -4,9 +4,9 @@
     "slug": "zennotes",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.svg",
+    "icon": "./assets/icon.png",
     "splash": {
-      "image": "./assets/splash-icon.svg",
+      "image": "./assets/splash-icon.png",
       "resizeMode": "contain",
       "backgroundColor": "#ffffff"
     },
@@ -17,10 +17,10 @@
     "android": {
       "package": "com.sahiti123.zennotes",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/android-icon-foreground.svg",
-        "backgroundImage": "./assets/android-icon-background.svg",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
         "backgroundColor": "#E6F4FE",
-        "monochromeImage": "./assets/android-icon-monochrome.svg"
+        "monochromeImage": "./assets/android-icon-monochrome.png"
       }
     },
     "ios": {
@@ -32,10 +32,13 @@
       }
     },
     "web": {
-      "favicon": "./assets/favicon.svg"
+      "favicon": "./assets/favicon.png"
     },
-    "plugins": [
-      "expo-sharing"
-    ]
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/36aed970-d9c1-4fe4-b1bd-cf4a8cc6093d"
+    }
   }
 }

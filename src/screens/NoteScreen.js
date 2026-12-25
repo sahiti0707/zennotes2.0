@@ -33,6 +33,98 @@ const typeLabel = (m) => {
   return 'FILE';
 };
 
+// ── Inline markdown renderer (bold, italic, math) ────────────────
+// Tokenizes **bold**, *italic*, $$math$$, $math$, \(...\), \[...\] into styled Text components
+const renderRichText = (text, style, theme) => {
+  const tokens = [];
+  let i = 0;
+  let current = '';
+
+  const flush = () => {
+    if (current) {
+      tokens.push({ type: 'text', content: current });
+      current = '';
+    }
+  };
+
+  while (i < text.length) {
+    // $$math$$ (display math)
+    if (text.slice(i, i + 2) === '$$') {
+      flush();
+      const end = text.indexOf('$$', i + 2);
+      if (end === -1) { current += text.slice(i); break; }
+      tokens.push({ type: 'math', content: text.slice(i + 2, end) });
+      i = end + 2;
+      continue;
+    }
+    // \[...\] (display math LaTeX)
+    if (text.slice(i, i + 2) === '\\[') {
+      flush();
+      const end = text.indexOf('\\]', i + 2);
+      if (end === -1) { current += text.slice(i); break; }
+      tokens.push({ type: 'math', content: text.slice(i + 2, end) });
+      i = end + 2;
+      continue;
+    }
+    // $math$ (inline math)
+    if (text[i] === '$' && text[i + 1] !== '$') {
+      flush();
+      const end = text.indexOf('$', i + 1);
+      if (end === -1) { current += text.slice(i); break; }
+      tokens.push({ type: 'math', content: text.slice(i + 1, end) });
+      i = end + 1;
+      continue;
+    }
+    // \(...\) (inline math LaTeX)
+    if (text.slice(i, i + 2) === '\\(') {
+      flush();
+      const end = text.indexOf('\\)', i + 2);
+      if (end === -1) { current += text.slice(i); break; }
+      tokens.push({ type: 'math', content: text.slice(i + 2, end) });
+      i = end + 2;
+      continue;
+    }
+    // **bold**
+    if (text.slice(i, i + 2) === '**') {
+      flush();
+      const end = text.indexOf('**', i + 2);
+      if (end === -1) { current += text.slice(i); break; }
+      tokens.push({ type: 'bold', content: text.slice(i + 2, end) });
+      i = end + 2;
+      continue;
+    }
+    // *italic*
+    if (text[i] === '*') {
+      flush();
+      const end = text.indexOf('*', i + 1);
+      if (end === -1) { current += text.slice(i); break; }
+      tokens.push({ type: 'italic', content: text.slice(i + 1, end) });
+      i = end + 1;
+      continue;
+    }
+    current += text[i];
+    i++;
+  }
+  flush();
+
+  return tokens.map((token, idx) => {
+    switch (token.type) {
+      case 'bold':
+        return <Text key={idx} style={[style, { fontWeight: '700' }]}>{token.content}</Text>;
+      case 'italic':
+        return <Text key={idx} style={[style, { fontStyle: 'italic' }]}>{token.content}</Text>;
+      case 'math':
+        return (
+          <Text key={idx} style={[style, { fontFamily: 'monospace', fontSize: 12, backgroundColor: theme.accentBg, borderRadius: 4, paddingHorizontal: 4, paddingVertical: 2, color: theme.accent }]}>
+            {token.content}
+          </Text>
+        );
+      default:
+        return <Text key={idx} style={style}>{token.content}</Text>;
+    }
+  });
+};
+
 // ── MediaPlayer ─────────────────────────────────────────────────
 function MediaPlayer({ uri, name, bookmarks=[], onBookmark, theme }) {
   const [playing, setPlaying] = useState(false);
@@ -132,24 +224,14 @@ const pStyles = t => StyleSheet.create({
 // ── Markdown renderer (basic) ───────────────────────────────────
 function MdLine({ line, theme }) {
   const s = mdStyles(theme);
-  if (/^### /.test(line)) return <Text style={s.h3}>{line.slice(4)}</Text>;
-  if (/^## /.test(line))  return <Text style={s.h2}>{line.slice(3)}</Text>;
-  if (/^# /.test(line))   return <Text style={s.h1}>{line.slice(2)}</Text>;
-  if (/^- \[x\] /i.test(line)) return <View style={s.checkRow}><View style={[s.checkbox,s.checked]}/><Text style={[s.checkTxt,s.checkedTxt]}>{line.slice(6)}</Text></View>;
-  if (/^- \[ \] /i.test(line)) return <View style={s.checkRow}><View style={s.checkbox}/><Text style={s.checkTxt}>{line.slice(6)}</Text></View>;
-  if (/^[-*] /.test(line)) return <View style={s.bulletRow}><View style={s.bullet}/><Text style={s.bulletTxt}>{line.slice(2)}</Text></View>;
+  if (/^### /.test(line)) return <Text style={s.h3}>{renderRichText(line.slice(4), s.h3, theme)}</Text>;
+  if (/^## /.test(line))  return <Text style={s.h2}>{renderRichText(line.slice(3), s.h2, theme)}</Text>;
+  if (/^# /.test(line))   return <Text style={s.h1}>{renderRichText(line.slice(2), s.h1, theme)}</Text>;
+  if (/^- \[x\] /i.test(line)) return <View style={s.checkRow}><View style={[s.checkbox,s.checked]}/><Text style={[s.checkTxt,s.checkedTxt]}>{renderRichText(line.slice(6), s.checkTxt, theme)}</Text></View>;
+  if (/^- \[ \] /i.test(line)) return <View style={s.checkRow}><View style={s.checkbox}/><Text style={s.checkTxt}>{renderRichText(line.slice(6), s.checkTxt, theme)}</Text></View>;
+  if (/^[-*] /.test(line)) return <View style={s.bulletRow}><View style={s.bullet}/><Text style={s.bulletTxt}>{renderRichText(line.slice(2), s.bulletTxt, theme)}</Text></View>;
   if (line.trim()==='') return <View style={{height:8}}/>;
-  // inline bold/italic
-  const parts = line.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
-  return (
-    <Text style={s.para}>
-      {parts.map((p,i)=>{
-        if (/^\*\*[^*]+\*\*$/.test(p)) return <Text key={i} style={s.bold}>{p.slice(2,-2)}</Text>;
-        if (/^\*[^*]+\*$/.test(p))     return <Text key={i} style={s.italic}>{p.slice(1,-1)}</Text>;
-        return p;
-      })}
-    </Text>
-  );
+  return <Text style={s.para}>{renderRichText(line, s.para, theme)}</Text>;
 }
 const mdStyles = t => StyleSheet.create({
   h1:         { fontSize:22, fontWeight:'700', color:t.text, marginTop:14, marginBottom:4 },
@@ -417,55 +499,32 @@ export default function NoteScreen({ navigation, route }) {
 
   // Search for real academic URLs using web search, then format results
   const searchAcademic = async (query) => {
-    const searchQueries = [
-      `site:ocw.mit.edu "${query}"`,
-      `site:cs.berkeley.edu OR site:stanford.edu "${query}" lecture slides filetype:pdf`,
-      `site:arxiv.org "${query}"`,
-      `"${query}" lecture slides site:edu filetype:pdf`,
-      `"${query}" textbook site:openstax.org OR site:open.umn.edu`,
-    ];
-    // Use Groq with web_search tool to find real URLs
     const res = await fetch(GROQ_API, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY },
       body: JSON.stringify({
         model: GROQ_MODEL,
         max_tokens: 2000,
-        tools: [{
-          type: 'function',
-          function: {
-            name: 'web_search',
-            description: 'Search the web for academic resources',
-            parameters: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] },
-          },
-        }],
         messages: [{
           role: 'user',
           content: `Find 6 real, accurate academic resources about "${query}". 
 
-IMPORTANT: Only include resources you are CERTAIN exist with working URLs. Prefer:
-- MIT OpenCourseWare (ocw.mit.edu) — search their site for "${query}" courses
-- UC Berkeley CS/EECS course pages (cs.berkeley.edu, inst.eecs.berkeley.edu)  
-- Stanford CS course pages (cs.stanford.edu, web.stanford.edu)
-- arXiv papers (arxiv.org) — use real arxiv IDs you know exist
-- OpenStax textbooks (openstax.org) — only real titles
-- NPTEL lectures (nptel.ac.in)
-- Named textbooks by real authors (e.g. "Artificial Intelligence: A Modern Approach" by Russell & Norvig)
-
-For "${query}" specifically — include Stuart Russell, Peter Norvig, or other known authors in this field if relevant.
-
-Return ONLY a JSON array with fields: title, url, description, type, institution. No hallucinated URLs — if unsure of exact URL, use the homepage of the institution (e.g. ocw.mit.edu) and note the course name in the title.`,
+Return ONLY a JSON array with fields: title, url, description, type, institution. No markdown, no explanation, no extra text.`,
         }],
       }),
     });
     const d = await res.json();
-    if (d.error) throw new Error(d.error.message);
+    if (d.error) return [];
     const msg = d.choices?.[0]?.message?.content || '';
+    if (!msg || msg.trim() === '') return [];
     const clean = msg.replace(/```json|```/g, '').trim();
-    // Find JSON array in response
-    const match = clean.match(/\[.*\]/s);
-    if (!match) throw new Error('No results found');
-    return JSON.parse(match[0]);
+    const match = clean.match(/\[[\s\S]*\]/);
+    if (!match) return [];
+    try {
+      return JSON.parse(match[0]);
+    } catch (_) {
+      return [];
+    }
   };
 
   const handleSources = async (override) => {
@@ -492,13 +551,14 @@ Rules:
 
 Respond ONLY with a valid JSON array. No markdown, no explanation.`;
 
-      const raw = await callGroq(prompt);
-      const clean = raw.replace(/```json|```/g, '').trim();
-      const match = clean.match(/\[.*\]/s);
-      const parsed = JSON.parse(match ? match[0] : clean);
-      setSources(parsed);
-      persist({ sources: parsed });
-    } catch(e) { setSources([{ title: 'Error', description: e.message, url: '', type: '', institution: '' }]); }
+      const parsed = await searchAcademic(topic);
+      if (!parsed || parsed.length === 0) {
+        setSources([]);
+      } else {
+        setSources(parsed);
+        persist({ sources: parsed });
+      }
+    } catch(e) { setSources([]); }
     setAiLoading(false);
   };
 
@@ -519,8 +579,8 @@ Respond ONLY with a valid JSON array. No markdown, no explanation.`;
   // ── Formatted summary renderer ────────────────────────────────
   const renderSummary = (text) => {
     return text.split('\n').filter(l=>l.trim()).map((line,i)=>{
-      const clean = line.replace(/^[*\-•]\s*/,'').replace(/\*\*(.*?)\*\*/g,'$1');
-      const isBullet = /^[*\-•]/.test(line.trim())||/^\*\*/.test(line.trim());
+      const isBullet = /^[*\-•]/.test(line.trim());
+      const clean = line.replace(/^[*\-•]\s*/,'');
       if (isBullet) {
         const parts = clean.split(':');
         return (
@@ -528,13 +588,17 @@ Respond ONLY with a valid JSON array. No markdown, no explanation.`;
             <View style={s.bulletDot}/>
             <Text style={s.bulletTxt}>
               {parts.length>1
-                ? <Text><Text style={s.bulletHead}>{parts[0].trim()}</Text><Text style={s.bulletBody}>: {parts.slice(1).join(':').trim()}</Text></Text>
-                : clean}
+                ? <>
+                    <Text style={s.bulletHead}>{parts[0].trim()}</Text>
+                    <Text style={s.bulletBody}>: {parts.slice(1).join(':').trim()}</Text>
+                  </>
+                : renderRichText(clean, s.bulletTxt, theme)
+              }
             </Text>
           </View>
         );
       }
-      return <Text key={i} style={s.aiPara}>{clean}</Text>;
+      return <Text key={i} style={s.aiPara}>{renderRichText(line, s.aiPara, theme)}</Text>;
     });
   };
 
